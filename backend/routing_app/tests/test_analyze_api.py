@@ -244,3 +244,33 @@ def test_analyze_eta_beyond_forecast_marks_unavailable():
     assert cps[-1]["weather"]["available"] is False
     assert "Forecast unavailable" in cps[-1]["risk"]["reasons"]
 
+
+@override_settings(MAPBOX_SECRET_TOKEN="sk.test-token", WEATHER_PROVIDER="mock")
+def test_analyze_unroutable_locations_returns_clear_truck_route_error():
+    client = APIClient()
+    dep = (datetime.now(timezone.utc) + timedelta(hours=1)).replace(
+        minute=0, second=0, microsecond=0
+    )
+    with requests_mock.Mocker() as m:
+        m.get(
+            "https://api.mapbox.com/directions/v5/mapbox/driving/-74.0,40.7;-0.1,51.5",
+            status_code=422,
+            json={"code": "NoRoute", "message": "No route found"},
+        )
+        resp = client.post(
+            "/api/analyze",
+            data={
+                "origin": {"label": "New York, NY", "lat": 40.7, "lng": -74.0},
+                "destination": {"label": "London, UK", "lat": 51.5, "lng": -0.1},
+                "departure_time": dep.isoformat(),
+                "load_lbs": 40000,
+                "interval_miles": None,
+            },
+            format="json",
+        )
+
+    assert resp.status_code == 404
+    body = resp.json()
+    assert body["code"] == "no_route_found"
+    assert "truck" in body["message"].lower()
+

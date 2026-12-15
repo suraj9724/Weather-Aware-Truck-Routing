@@ -55,10 +55,17 @@ class MapboxProvider:
             )
             resp.raise_for_status()
             payload = resp.json()
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else 502
+            raise ProviderError(
+                "geocoding_unavailable",
+                f"Location search returned an error (HTTP {status}).",
+                status_code=502,
+            ) from exc
         except requests.RequestException as exc:
             raise ProviderError(
                 "geocoding_unavailable",
-                f"Mapbox geocoding request failed: {exc}",
+                "Could not reach the location search service. Please try again.",
                 status_code=502,
             ) from exc
 
@@ -93,19 +100,43 @@ class MapboxProvider:
                 },
                 timeout=self.timeout,
             )
+            if resp.status_code in (400, 404, 422):
+                payload = resp.json()
+                mb_code = payload.get("code", "")
+                if mb_code in {"NoRoute", "NoSegment"} or resp.status_code == 422:
+                    raise ProviderError(
+                        "no_route_found",
+                        "No drivable route is available for truck vehicles between these locations (locations may be separated by water or outside the connected road network).",
+                        status_code=404,
+                    )
+                raise ProviderError(
+                    "invalid_route_request",
+                    payload.get("message")
+                    or "Unable to calculate a truck route for the selected locations.",
+                    status_code=400,
+                )
             resp.raise_for_status()
             payload = resp.json()
+        except ProviderError:
+            raise
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else 502
+            raise ProviderError(
+                "routing_unavailable",
+                f"Routing service returned an error (HTTP {status}). Please try again.",
+                status_code=502,
+            ) from exc
         except requests.RequestException as exc:
             raise ProviderError(
                 "routing_unavailable",
-                f"Mapbox directions request failed: {exc}",
+                "Could not reach the routing service. Please try again.",
                 status_code=502,
             ) from exc
 
         if payload.get("code") != "Ok" or not payload.get("routes"):
             raise ProviderError(
                 "no_route_found",
-                payload.get("message") or "No driving routes found between origin and destination.",
+                "No drivable route is available for truck vehicles between these locations (locations may be separated by water or outside the connected road network).",
                 status_code=404,
             )
 

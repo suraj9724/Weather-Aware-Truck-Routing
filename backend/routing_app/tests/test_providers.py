@@ -86,6 +86,23 @@ def test_mapbox_no_route_raises_provider_error():
         with pytest.raises(ProviderError) as exc:
             provider.get_routes(LatLng(41.88, -87.63), LatLng(41.88, -89.0))
         assert exc.value.code == "no_route_found"
+        assert "truck" in exc.value.message.lower()
+
+
+def test_mapbox_422_unroutable_locations_raises_clean_no_route():
+    provider = MapboxProvider(access_token="sk.secret-should-not-leak")
+    with requests_mock.Mocker() as m:
+        m.get(
+            "https://api.mapbox.com/directions/v5/mapbox/driving/-74.0,40.7;-0.1,51.5",
+            status_code=422,
+            json={"code": "NoRoute", "message": "No route found"},
+        )
+        with pytest.raises(ProviderError) as exc:
+            provider.get_routes(LatLng(40.7, -74.0), LatLng(51.5, -0.1))
+        assert exc.value.code == "no_route_found"
+        assert exc.value.status_code == 404
+        assert "truck" in exc.value.message.lower()
+        assert "sk.secret" not in exc.value.message
 
 
 def test_open_meteo_snapping_batching_cache_and_retry():
