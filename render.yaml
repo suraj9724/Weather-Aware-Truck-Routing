@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: truck-weather-router
+    runtime: python
+    buildCommand: |
+      pip install -r backend/requirements.txt
+      npm --prefix frontend ci
+      npm --prefix frontend run build
+      python backend/manage.py collectstatic --noinput
+    startCommand: gunicorn --chdir backend config.wsgi:application --bind 0.0.0.0:$PORT
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: WEATHER_PROVIDER
+        value: open_meteo
+      - key: TRUCK_DURATION_FACTOR
+        value: "1.10"
+      - key: ALLOWED_HOSTS
+        value: "*"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: MAPBOX_SECRET_TOKEN
+        sync: false
+      - key: VITE_MAPBOX_PUBLIC_TOKEN
+        sync: false
