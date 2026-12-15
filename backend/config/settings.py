@@ -20,7 +20,14 @@ for env_file in (BASE_DIR / ".env", REPO_ROOT / ".env"):
 
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="dev-insecure-secret-key-change-me")
 DEBUG = env("DJANGO_DEBUG")
-ALLOWED_HOSTS = env("ALLOWED_HOSTS")
+ALLOWED_HOSTS = [
+    h.strip().removeprefix("https://").removeprefix("http://").rstrip("/")
+    for h in env("ALLOWED_HOSTS")
+    if h.strip()
+]
+render_host = env("RENDER_EXTERNAL_HOSTNAME", default="").strip()
+if render_host and render_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_host)
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
